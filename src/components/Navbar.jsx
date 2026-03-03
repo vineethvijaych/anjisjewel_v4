@@ -3,6 +3,8 @@ import { useCart } from "../context/CartContext";
 import { supabase } from "../supabase";
 import { useEffect, useState } from "react";
 
+const ADMIN_EMAIL = "vineethcpz6881@gmail.com"; // ← replace with your email
+
 export default function Navbar() {
   const { cartCount, user, addToast } = useCart();
   const navigate = useNavigate();
@@ -23,14 +25,13 @@ export default function Navbar() {
   return (
     <header className={`navbar ${scrolled ? "scrolled" : ""}`}>
       <div className="nav-container">
-        <Link to="/" className="logo">
-          Anjis<span>Jewel</span>
-        </Link>
+        <Link to="/" className="logo">Anjis<span>Jewel</span></Link>
 
         <nav className="nav-links">
           <a href="/#products">Collections</a>
           <a href="/#craft">Craft</a>
           {user && <Link to="/orders">My Orders</Link>}
+          {user?.email === ADMIN_EMAIL && <Link to="/admin/orders">Admin</Link>}
         </nav>
 
         <div className="nav-right">

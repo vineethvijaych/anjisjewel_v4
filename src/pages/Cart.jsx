@@ -3,14 +3,17 @@ import { supabase } from "../supabase";
 import { useCart } from "../context/CartContext";
 import { Link } from "react-router-dom";
 import PaymentModal from "../components/PaymentModal";
+import AddressModal from "../components/AddressModal";
 
+const FALLBACK_IMG = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='400' viewBox='0 0 300 400'%3E%3Crect width='300' height='400' fill='%23143824'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-size='64' fill='%23c8a84b' opacity='0.4'%3E%E2%97%86%3C/text%3E%3C/svg%3E`;
 
 export default function Cart() {
-  const [cart, setCart] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [cart, setCart]             = useState([]);
+  const [loading, setLoading]       = useState(true);
+  const [showAddress, setShowAddress] = useState(false);
   const [showPayment, setShowPayment] = useState(false);
+  const [shippingInfo, setShippingInfo] = useState(null);
   const { user, fetchCartCount, addToast } = useCart();
-  
 
   useEffect(() => {
     if (user) loadCart();
@@ -19,10 +22,11 @@ export default function Cart() {
 
   const loadCart = async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("cart")
       .select("*, products(*)")
       .eq("user_id", user.id);
+    if (error) console.error("Cart load error:", error);
     setCart(data || []);
     setLoading(false);
   };
@@ -30,7 +34,7 @@ export default function Cart() {
   const updateQty = async (item, delta) => {
     const newQty = item.quantity + delta;
     if (newQty <= 0) { removeItem(item); return; }
-    if (newQty > item.products.stock) {
+    if (newQty > (item.products?.stock || 0)) {
       addToast("Not enough stock available", "error");
       return;
     }
@@ -43,12 +47,12 @@ export default function Cart() {
     await supabase.from("cart").delete().eq("id", item.id);
     setCart(prev => prev.filter(c => c.id !== item.id));
     fetchCartCount();
-    addToast(`${item.products.name} removed`, "success");
+    addToast(`${item.products?.name} removed`, "success");
   };
 
-  const subtotal = cart.reduce((sum, item) => sum + (item.products?.price || 0) * item.quantity, 0);
-  const gst = Math.round(subtotal * 0.03);
-  const total = subtotal + gst;
+  const subtotal = cart.reduce((s, i) => s + Number(i.products?.price || 0) * i.quantity, 0);
+  const gst      = Math.round(subtotal * 0.03);
+  const total    = subtotal + gst;
 
   if (loading) return (
     <div className="cart-page">
@@ -93,20 +97,24 @@ export default function Cart() {
           <div className="cart-items">
             {cart.map(item => (
               <div className="cart-item" key={item.id}>
-                {item.products?.image
-                  ? <img className="cart-item-img" src={item.products.image} alt={item.products.name} />
-                  : <div className="cart-item-img-placeholder">💎</div>
-                }
+                <img
+                  className="cart-item-img"
+                  src={item.products?.image || FALLBACK_IMG}
+                  alt={item.products?.name}
+                  onError={e => { e.currentTarget.src = FALLBACK_IMG; }}
+                />
                 <div>
                   <div className="cart-item-name">{item.products?.name}</div>
-                  <div className="cart-item-price">₹ {Number(item.products?.price).toLocaleString("en-IN")} each</div>
+                  <div className="cart-item-price">
+                    ₹ {Number(item.products?.price).toLocaleString("en-IN")} each
+                  </div>
                   <div className="qty-control">
                     <button className="qty-btn" onClick={() => updateQty(item, -1)}>−</button>
                     <span className="qty-value">{item.quantity}</span>
                     <button className="qty-btn" onClick={() => updateQty(item, 1)}>+</button>
                   </div>
                 </div>
-                <button className="cart-item-remove" onClick={() => removeItem(item)} title="Remove">✕</button>
+                <button className="cart-item-remove" onClick={() => removeItem(item)}>✕</button>
               </div>
             ))}
           </div>
@@ -130,16 +138,27 @@ export default function Cart() {
               <span className="amount">₹ {total.toLocaleString("en-IN")}</span>
             </div>
 
-            <button className="checkout-btn" onClick={() => setShowPayment(true)}>
-              <span>Proceed to Payment</span>
+            <button className="checkout-btn" onClick={() => setShowAddress(true)}>
+              <span>Proceed to Checkout</span>
             </button>
 
             <div style={{ marginTop: 20, textAlign: "center", fontSize: 11, color: "var(--flint)", letterSpacing: "0.1em" }}>
-              🔒 &nbsp; Secure & Encrypted Checkout
+              🔒 &nbsp; Secure Checkout via Razorpay
             </div>
           </div>
         </div>
       </div>
+
+      {showAddress && (
+        <AddressModal
+          onConfirm={(addr) => {
+            setShippingInfo(addr);
+            setShowAddress(false);
+            setShowPayment(true);
+          }}
+          onClose={() => setShowAddress(false)}
+        />
+      )}
 
       {showPayment && (
         <PaymentModal
@@ -147,6 +166,7 @@ export default function Cart() {
           subtotal={subtotal}
           gst={gst}
           total={total}
+          shippingInfo={shippingInfo}
           onClose={() => setShowPayment(false)}
         />
       )}
